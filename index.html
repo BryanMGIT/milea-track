@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Safe Live · Milea</title>
+<!--
+  Milea Safe Live — public tracking page (hosted on GitHub Pages).
+  Supabase blocks serving executable text/html from *.supabase.co (anti-phishing),
+  so this static page lives here and reads the live position from the Safe Live
+  Edge Function in JSON. The random token in ?t=... is the only secret.
+-->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --ink:#0B0B0F; --safe:#16A34A; --cream:#FBF9F4; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body,#root { height:100%; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--cream); color:var(--ink); }
+  #map { position:absolute; inset:0; z-index:1; }
+  .bar { position:absolute; top:0; left:0; right:0; z-index:1000; padding:14px 16px; background:rgba(251,249,244,.94); backdrop-filter:blur(8px); border-bottom:1px solid rgba(0,0,0,.06); display:flex; align-items:center; gap:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--safe); box-shadow:0 0 0 0 rgba(22,163,74,.6); animation:pulse 2s infinite; flex:none; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(22,163,74,.5)} 70%{box-shadow:0 0 0 12px rgba(22,163,74,0)} 100%{box-shadow:0 0 0 0 rgba(22,163,74,0)} }
+  .bar b { font-weight:700; font-size:15px; }
+  .bar small { display:block; color:#6b7280; font-size:12px; margin-top:2px; }
+  .center { position:absolute; inset:0; z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px; gap:10px; background:var(--cream); }
+  .center h1 { font-size:20px; } .center p { color:#6b7280; max-width:320px; line-height:1.4; }
+  .badge { font-size:40px; }
+  .brand { position:absolute; bottom:12px; left:0; right:0; text-align:center; z-index:1000; color:#9ca3af; font-size:12px; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  var BASE = "https://uadyakuhbkdebmhyvgkq.supabase.co/functions/v1/safe-live-track";
+  var TOKEN = new URLSearchParams(location.search).get("t") || "";
+  var NAME = "ton contact";
+  var map = null, marker = null, timer = null;
+
+  function timeAgo(iso) {
+    if (!iso) return "";
+    var diff = Math.max(0, (new Date().getTime() - new Date(iso).getTime()) / 1000);
+    if (diff < 60) return "à l'instant";
+    if (diff < 3600) return "il y a " + Math.floor(diff / 60) + " min";
+    return "il y a " + Math.floor(diff / 3600) + " h";
+  }
+
+  function showMessage(badge, title, sub) {
+    if (timer) { clearInterval(timer); timer = null; }
+    document.getElementById("root").innerHTML =
+      '<div class="center"><div class="badge">' + badge + '</div><h1></h1><p></p></div>' +
+      '<div class="brand">milea · Safe Live</div>';
+    document.querySelector(".center h1").textContent = title;
+    document.querySelector(".center p").textContent = sub;
+  }
+
+  function showMap(p) {
+    if (!map) {
+      document.getElementById("root").innerHTML =
+        '<div class="bar"><span class="dot"></span><div><b></b><small id="ago"></small></div></div>' +
+        '<div id="map"></div><div class="brand">milea · Safe Live</div>';
+      document.querySelector(".bar b").textContent = "Tu suis " + NAME;
+      map = L.map("map", { zoomControl: false, attributionControl: false }).setView([p.lat, p.lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+      marker = L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 3, fillColor: "#16A34A", fillOpacity: 1 }).addTo(map);
+      setTimeout(function () { map.invalidateSize(); }, 200);
+    } else {
+      marker.setLatLng([p.lat, p.lng]);
+      map.panTo([p.lat, p.lng]);
+    }
+    var ago = document.getElementById("ago");
+    if (ago) ago.textContent = "Position " + timeAgo(p.at);
+  }
+
+  function render(p) {
+    if (p && p.name) NAME = p.name;
+    if (p && p.status === "active" && p.lat != null && p.lng != null) {
+      showMap(p);
+    } else if (p && p.status === "active") {
+      showMessage("⏳", "En attente de la position", "On attend le premier point GPS de " + NAME + "…");
+    } else if (p && p.status === "expired") {
+      showMessage("✅", "Partage terminé", NAME + " a terminé son run en sécurité.");
+    } else if (p && p.status === "ended") {
+      showMessage("✅", "Partage terminé", NAME + " a arrêté le partage. Tout va bien.");
+    } else {
+      showMessage("🔗", "Lien invalide", "Ce lien de suivi n'existe pas ou a expiré.");
+    }
+  }
+
+  function poll() {
+    fetch(BASE + "?t=" + encodeURIComponent(TOKEN) + "&json=1", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function () {});
+  }
+
+  if (!TOKEN) {
+    showMessage("🔗", "Lien invalide", "Lien de suivi incomplet.");
+  } else {
+    poll();
+    timer = setInterval(poll, 15000);
+  }
+</script>
+</body>
+</html>
