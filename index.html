@@ -34,7 +34,7 @@
   var BASE = "https://uadyakuhbkdebmhyvgkq.supabase.co/functions/v1/safe-live-track";
   var TOKEN = new URLSearchParams(location.search).get("t") || "";
   var NAME = "ton contact";
-  var map = null, marker = null, timer = null;
+  var map = null, marker = null, trailLine = null, timer = null;
 
   function timeAgo(iso) {
     if (!iso) return "";
@@ -61,12 +61,17 @@
       document.querySelector(".bar b").textContent = "Tu suis " + NAME;
       map = L.map("map", { zoomControl: false, attributionControl: false }).setView([p.lat, p.lng], 15);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+      // Polyline first so the live marker stays on top of the route.
+      trailLine = L.polyline([], { color: "#16A34A", weight: 4, opacity: 0.65 }).addTo(map);
       marker = L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 3, fillColor: "#16A34A", fillOpacity: 1 }).addTo(map);
       setTimeout(function () { map.invalidateSize(); }, 200);
     } else {
       marker.setLatLng([p.lat, p.lng]);
       map.panTo([p.lat, p.lng]);
     }
+    // Update the route trace (fallback to the single live point if no trail yet).
+    var pts = (p.trail && p.trail.length) ? p.trail : [[p.lat, p.lng]];
+    if (trailLine) trailLine.setLatLngs(pts);
     var ago = document.getElementById("ago");
     if (ago) ago.textContent = "Position " + timeAgo(p.at);
   }
